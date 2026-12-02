@@ -267,8 +267,9 @@ def create_app(test_config=None):
     @app.route("/api/model-info", methods=["GET"])
     def get_model_info():
         """
-        Returns real TweetEval held-out test split evaluation metrics:
-        - 3x3 Confusion Matrix
+        Returns held-out test split evaluation metrics derived consistently from
+        the stored 3x3 confusion matrix in backend/models/model_metadata.json:
+        - 3x3 Confusion Matrix (rows=actual, cols=predicted; 0=Neg, 1=Neu, 2=Pos)
         - One-vs-Rest TP, TN, FP, FN calculations per class
         - Accuracy, Precision, Recall, Macro F1, Weighted F1
         - Class-wise comparisons and Actual vs Predicted distributions
@@ -282,25 +283,72 @@ def create_app(test_config=None):
             with open(meta_path, "r", encoding="utf-8") as f:
                 data = json.load(f)
 
-            cm = data.get("test_metrics", {}).get("confusion_matrix", [])
-            class_names = data.get("class_names", ["Negative", "Neutral", "Positive"])
+            if not isinstance(data, dict):
+                return jsonify({"success": False, "error": "Invalid model metadata format."}), 422
 
-            # Calculate One-vs-Rest TP, TN, FP, FN for each class from actual 3x3 confusion matrix
-            one_vs_rest = {}
-            total_samples = sum(sum(row) for row in cm) if cm else 0
+            class_names = data.get("class_names") or ["Negative", "Neutral", "Positive"]
+            n_classes = len(class_names)
+            test_metrics = data.get("test_metrics") or {}
+            cm = test_metrics.get("confusion_matrix")
 
+            if (
+                not isinstance(cm, list)
+                or len(cm) != n_classes
+                or any(not isinstance(row, list) or len(row) != n_classes for row in cm)
+            ):
+                return jsonify({
+                    "success": False,
+                    "error": "Invalid or missing 3x3 confusion matrix in model metadata."
+                }), 422
+
+            cm = [[int(cell) for cell in row] for row in cm]
+            if any(cell < 0 for row in cm for cell in row):
+                return jsonify({
+                    "success": False,
+                    "error": "Confusion matrix cannot contain negative counts."
+                }), 422
+
+            total_samples = sum(sum(row) for row in cm)
+            if total_samples <= 0:
+                return jsonify({
+                    "success": False,
+                    "error": "Confusion matrix total sample count must be greater than zero."
+                }), 422
+
+            # Calculate One-vs-Rest TP, TN, FP, FN and per-class metrics directly from cm
             # Order: 0: Negative, 1: Neutral, 2: Positive
+            one_vs_rest = {}
+            per_class_computed = {}
+            precisions = []
+            recalls = []
+            f1s = []
+            weighted_f1_sum = 0.0
+            diagonal_sum = 0
+
             for k, cls_name in enumerate(class_names):
-                tp = cm[k][k] if k < len(cm) and k < len(cm[k]) else 0
-                fp = sum(cm[i][k] for i in range(len(cm)) if i != k)
-                fn = sum(cm[k][j] for j in range(len(cm[k])) if j != k)
+                tp = cm[k][k]
+                fp = sum(cm[i][k] for i in range(n_classes) if i != k)
+                fn = sum(cm[k][j] for j in range(n_classes) if j != k)
                 tn = total_samples - (tp + fp + fn)
+                diagonal_sum += tp
 
                 prec = tp / (tp + fp) if (tp + fp) > 0 else 0.0
                 rec = tp / (tp + fn) if (tp + fn) > 0 else 0.0
                 f1 = (2 * prec * rec) / (prec + rec) if (prec + rec) > 0 else 0.0
                 actual_support = tp + fn
                 pred_support = tp + fp
+
+                precisions.append(prec)
+                recalls.append(rec)
+                f1s.append(f1)
+                weighted_f1_sum += f1 * actual_support
+
+                per_class_computed[cls_name] = {
+                    "precision": float(prec),
+                    "recall": float(rec),
+                    "f1_score": float(f1),
+                    "support": int(actual_support),
+                }
 
                 one_vs_rest[cls_name] = {
                     "class": cls_name,
@@ -322,6 +370,17 @@ def create_app(test_config=None):
                     }
                 }
 
+            # Ensure top-level test_metrics are mathematically consistent with confusion_matrix
+            data["test_metrics"] = {
+                "accuracy": float(diagonal_sum / total_samples),
+                "macro_precision": float(sum(precisions) / n_classes),
+                "macro_recall": float(sum(recalls) / n_classes),
+                "macro_f1": float(sum(f1s) / n_classes),
+                "weighted_f1": float(weighted_f1_sum / total_samples),
+                "confusion_matrix": cm,
+                "per_class": per_class_computed,
+            }
+
             # Actual vs Predicted distribution comparison
             actual_vs_predicted = [
                 {
@@ -334,21 +393,21 @@ def create_app(test_config=None):
                 for cls_name in class_names
             ]
 
-            # Attach calculated data to response
             data["one_vs_rest"] = one_vs_rest
             data["actual_vs_predicted"] = actual_vs_predicted
-            if "dataset_split_info" not in data:
-                data["dataset_split_info"] = {
-                    "dataset": data.get("dataset", "TweetEval (subset: sentiment)"),
-                    "source": "Hugging Face",
-                    "train_samples": 45615,
-                    "validation_samples": 2000,
-                    "test_samples": total_samples,
-                    "classes": class_names
-                }
-            else:
-                data["dataset_split_info"]["test_samples"] = total_samples
-                data["dataset_split_info"]["classes"] = class_names
+
+            existing_split = data.get("dataset_split_info")
+            if not isinstance(existing_split, dict):
+                existing_split = {}
+
+            data["dataset_split_info"] = {
+                "dataset": existing_split.get("dataset") or data.get("dataset") or "Held-Out Test Split",
+                "source": existing_split.get("source") or "Hugging Face",
+                "train_samples": existing_split.get("train_samples"),
+                "validation_samples": existing_split.get("validation_samples"),
+                "test_samples": int(total_samples),
+                "classes": class_names,
+            }
 
             return jsonify({"success": True, "data": data}), 200
         except Exception as e:

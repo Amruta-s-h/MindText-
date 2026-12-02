@@ -176,8 +176,8 @@ export interface ModelMetadata {
   dataset_split_info?: {
     dataset: string;
     source: string;
-    train_samples: number;
-    validation_samples: number;
+    train_samples?: number | null;
+    validation_samples?: number | null;
     test_samples: number;
     classes: string[];
   };

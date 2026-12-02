@@ -157,18 +157,23 @@ def run_auth_tests():
     assert_test("One-vs-Rest calculated for Neutral", "Neutral" in ovr)
     assert_test("One-vs-Rest calculated for Positive", "Positive" in ovr)
 
-    # Check sum of TP + TN + FP + FN equals test set size (12,284)
+    # Check sum of TP + TN + FP + FN equals test set size from confusion matrix / split info
+    test_samples = m_data.get("dataset_split_info", {}).get("test_samples", 0)
+    cm = m_data.get("test_metrics", {}).get("confusion_matrix", [])
+    cm_total = sum(sum(row) for row in cm)
+    assert_test("Test samples matches confusion matrix total", test_samples > 0 and test_samples == cm_total, f"test_samples={test_samples}, cm_total={cm_total}")
+
     neg_ovr = ovr.get("Negative", {})
     neg_sum = neg_ovr.get("tp", 0) + neg_ovr.get("tn", 0) + neg_ovr.get("fp", 0) + neg_ovr.get("fn", 0)
-    assert_test("Negative TP+TN+FP+FN == 12,284", neg_sum == 12284, f"Got {neg_sum}")
+    assert_test(f"Negative TP+TN+FP+FN == {test_samples}", neg_sum == test_samples, f"Got {neg_sum}")
 
     neu_ovr = ovr.get("Neutral", {})
     neu_sum = neu_ovr.get("tp", 0) + neu_ovr.get("tn", 0) + neu_ovr.get("fp", 0) + neu_ovr.get("fn", 0)
-    assert_test("Neutral TP+TN+FP+FN == 12,284", neu_sum == 12284, f"Got {neu_sum}")
+    assert_test(f"Neutral TP+TN+FP+FN == {test_samples}", neu_sum == test_samples, f"Got {neu_sum}")
 
     pos_ovr = ovr.get("Positive", {})
     pos_sum = pos_ovr.get("tp", 0) + pos_ovr.get("tn", 0) + pos_ovr.get("fp", 0) + pos_ovr.get("fn", 0)
-    assert_test("Positive TP+TN+FP+FN == 12,284", pos_sum == 12284, f"Got {pos_sum}")
+    assert_test(f"Positive TP+TN+FP+FN == {test_samples}", pos_sum == test_samples, f"Got {pos_sum}")
 
     # Summary
     print("\n" + "=" * 70)

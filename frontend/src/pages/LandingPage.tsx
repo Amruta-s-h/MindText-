@@ -36,7 +36,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         </h1>
 
         <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed max-w-2xl mx-auto">
-          MindText combines classic statistical NLP (TF-IDF + Logistic Regression trained on 45,615 TweetEval benchmark tweets) with modern generative AI reasoning for deep, explainable sentiment intelligence.
+          MindText combines classic statistical NLP (TF-IDF + Logistic Regression trained on large-scale three-class social sentiment data) with modern generative AI reasoning for deep, explainable sentiment intelligence.
         </p>
 
         {/* Action CTAs */}
@@ -70,7 +70,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             Trained Machine Learning Model
           </h3>
           <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-            Real TF-IDF vectorizer (15,000 unigrams + bigrams) with sublinear scaling and calibrated Logistic Regression tuned on TweetEval benchmark validation data.
+            TF-IDF vectorizer (up to 100,000 unigrams, bigrams &amp; trigrams) with sublinear scaling and Logistic Regression tuned on validation data.
           </p>
           <div className="pt-2">
             <button

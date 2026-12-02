@@ -58,7 +58,7 @@ export const ModelPerformance: React.FC = () => {
       <div className="py-24 text-center">
         <div className="w-8 h-8 border-3 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
         <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
-          Loading TweetEval test-split model evaluation and confusion matrix...
+          Loading held-out test-split model evaluation and confusion matrix...
         </p>
       </div>
     );
@@ -90,6 +90,18 @@ export const ModelPerformance: React.FC = () => {
   const oneVsRest = modelInfo?.one_vs_rest || {};
   const tuning = modelInfo?.tuning_history || [];
   const actualVsPred = modelInfo?.actual_vs_predicted || [];
+  const splitInfo = modelInfo?.dataset_split_info;
+  const matrixTotal = confMatrix.reduce(
+    (sum, row) => sum + row.reduce((rowSum, val) => rowSum + (val || 0), 0),
+    0
+  );
+  const totalDiagonal =
+    (confMatrix[0]?.[0] ?? 0) + (confMatrix[1]?.[1] ?? 0) + (confMatrix[2]?.[2] ?? 0);
+  const testSamples = splitInfo?.test_samples ?? matrixTotal;
+  const trainSamples = splitInfo?.train_samples;
+  const valSamples = splitInfo?.validation_samples;
+  const datasetLabel = splitInfo?.dataset || modelInfo?.dataset || 'Held-Out Test Split';
+  const agreementPct = matrixTotal > 0 ? ((totalDiagonal / matrixTotal) * 100).toFixed(2) : '0.00';
 
   // F1 comparison chart data
   const f1ChartData = [
@@ -180,16 +192,16 @@ export const ModelPerformance: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
               Model Performance &amp; Evaluation Dashboard
             </h1>
             <span className="text-xs px-2.5 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 font-semibold">
-              TweetEval Held-Out Test Split
+              {datasetLabel}
             </span>
           </div>
           <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Empirical evaluation results computed from 12,284 unseen benchmark test tweets using Scikit-Learn metrics.
+            Empirical evaluation results computed from {testSamples.toLocaleString()} unseen held-out test samples using Scikit-Learn metrics.
           </p>
         </div>
 
@@ -213,18 +225,18 @@ export const ModelPerformance: React.FC = () => {
               Benchmark Dataset Integrity Assurance
             </h4>
             <p className="text-xs text-indigo-800/80 dark:text-indigo-300 leading-relaxed">
-              Evaluated strictly on the held-out <span className="font-semibold text-indigo-900 dark:text-white">TweetEval Sentiment Test Split (12,284 tweets)</span>.
+              Evaluated strictly on the held-out <span className="font-semibold text-indigo-900 dark:text-white">{datasetLabel} ({testSamples.toLocaleString()} samples)</span>.
               Model evaluation metrics are completely isolated from live user predictions to prevent evaluation leakage.
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-4 text-xs font-mono font-semibold text-indigo-900 dark:text-indigo-200 shrink-0 bg-white/70 dark:bg-slate-900/60 px-4 py-2 rounded-xl border border-indigo-200/50 dark:border-indigo-800/40">
-          <div>Train: 45,615</div>
+          <div>Train: {trainSamples != null ? trainSamples.toLocaleString() : 'N/A'}</div>
           <div>•</div>
-          <div>Val: 2,000</div>
+          <div>Val: {valSamples != null ? valSamples.toLocaleString() : 'N/A'}</div>
           <div>•</div>
-          <div className="text-indigo-600 dark:text-indigo-400 font-bold">Test: 12,284</div>
+          <div className="text-indigo-600 dark:text-indigo-400 font-bold">Test: {testSamples.toLocaleString()}</div>
         </div>
       </div>
 
@@ -235,7 +247,7 @@ export const ModelPerformance: React.FC = () => {
           <div className="text-2xl sm:text-3xl font-black text-indigo-600 dark:text-indigo-400">
             {((metrics?.accuracy ?? 0) * 100).toFixed(2)}%
           </div>
-          <div className="text-[11px] text-slate-400 mt-1">12,284 test tweets</div>
+          <div className="text-[11px] text-slate-400 mt-1">{testSamples.toLocaleString()} test samples</div>
         </div>
 
         <div className="bg-white dark:bg-slate-900 p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
@@ -352,7 +364,7 @@ export const ModelPerformance: React.FC = () => {
                 {activeExplanation.text}
               </p>
               <div className="pt-2 border-t border-slate-200 dark:border-slate-700 text-[11px] text-slate-500">
-                Total Test Agreement: <span className="font-bold text-emerald-600">{(confMatrix[0][0] + confMatrix[1][1] + confMatrix[2][2]).toLocaleString()} / 12,284 (57.84%)</span>
+                Total Test Agreement: <span className="font-bold text-emerald-600">{totalDiagonal.toLocaleString()} / {matrixTotal.toLocaleString()} ({agreementPct}%)</span>
               </div>
             </div>
           )}
@@ -510,10 +522,10 @@ export const ModelPerformance: React.FC = () => {
       {/* 5. Actual vs Predicted Class Distribution Comparison */}
       <div className="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
         <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-1">
-          Actual vs. Predicted Class Distribution (12,284 Test Tweets)
+          Actual vs. Predicted Class Distribution ({testSamples.toLocaleString()} Test Samples)
         </h3>
         <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
-          Compares true ground-truth class prevalence in TweetEval test split against model predictions
+          Compares true ground-truth class prevalence in the held-out test split against model predictions
         </p>
         <div className="h-64 w-full">
           <ResponsiveContainer width="100%" height="100%">
@@ -542,11 +554,11 @@ export const ModelPerformance: React.FC = () => {
         <div className="flex items-center gap-2 mb-1">
           <Sliders className="w-4 h-4 text-indigo-600" />
           <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-            Validation Hyperparameter Regularization Tuning ($C$)
+            Validation Hyperparameter Regularization Tuning (C)
           </h3>
         </div>
         <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
-          Evaluated across candidate $C$ values on the 2,000 validation split samples
+          Evaluated across candidate C values on {valSamples != null ? valSamples.toLocaleString() : 'the'} validation split samples
         </p>
 
         <div className="overflow-x-auto">
