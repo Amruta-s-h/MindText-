@@ -171,14 +171,14 @@ export const ModelPerformance: React.FC = () => {
     if (row === col) {
       return {
         title: `True ${actual} (Correct Classification)`,
-        text: `${count.toLocaleString()} actual ${actual} test tweets were correctly classified as ${actual}.`,
+        text: `${count.toLocaleString()} actual ${actual} test samples were correctly classified as ${actual}.`,
         badge: 'Correct Prediction',
         badgeColor: 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border-emerald-300',
       };
     } else {
       return {
         title: `Misclassification (${actual} → ${predicted})`,
-        text: `${count.toLocaleString()} actual ${actual} test tweets were mistakenly predicted as ${predicted}.`,
+        text: `${count.toLocaleString()} actual ${actual} test samples were mistakenly predicted as ${predicted}.`,
         badge: 'Prediction Error',
         badgeColor: 'bg-rose-100 dark:bg-rose-950/80 text-rose-800 dark:text-rose-300 border-rose-300',
       };

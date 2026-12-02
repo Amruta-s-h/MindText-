@@ -149,7 +149,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
           <div className="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-100 dark:border-slate-800">
             <div className="text-xs font-medium text-slate-400 mb-0.5">Machine Learning</div>
-            <div className="text-sm font-bold text-slate-800 dark:text-slate-200">TweetEval Model</div>
+            <div className="text-sm font-bold text-slate-800 dark:text-slate-200">Sentiment Model</div>
             <div className="text-[11px] text-indigo-600 dark:text-indigo-400 mt-0.5">TF-IDF + LogReg (C=5.0)</div>
           </div>
 

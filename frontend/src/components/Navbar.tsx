@@ -82,7 +82,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               </span>
             </div>
             <p className="hidden md:block text-[11px] text-slate-400">
-              TweetEval ML Pipeline &bull; Logistic Regression
+              TF-IDF ML Pipeline &bull; Logistic Regression
             </p>
           </div>
         </div>

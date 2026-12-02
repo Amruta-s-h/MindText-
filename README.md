@@ -1,11 +1,11 @@
 # MindText – AI-Powered Sentiment Analysis
 
-MindText is a full-stack AI/ML platform that classifies the sentiment of input text into **Positive**, **Negative**, or **Neutral** using a calibrated Machine Learning pipeline (TF-IDF + Logistic Regression trained on TweetEval) combined with an OpenAI-powered explanation layer, complete with secure user authentication and a comprehensive Model Performance evaluation dashboard.
+MindText is a full-stack AI/ML platform that classifies the sentiment of input text into **Positive**, **Negative**, or **Neutral** using a calibrated Machine Learning pipeline (TF-IDF + Logistic Regression trained on `bdstar/Tweets-Sentiment-Analysis`) combined with an OpenAI-powered explanation layer, complete with secure user authentication and a comprehensive Model Performance evaluation dashboard.
 
 ## Architecture Overview
 - **Frontend**: React 18, Vite, TypeScript, Tailwind CSS, Recharts, Lucide Icons
 - **Backend**: Python Flask REST API, PyJWT Authentication
-- **Machine Learning**: TF-IDF vectorization & Logistic Regression (TweetEval Sentiment Dataset: 45,615 train / 2,000 val / 12,284 test samples)
+- **Machine Learning**: TF-IDF vectorization & Logistic Regression (`bdstar/Tweets-Sentiment-Analysis`: 1,518,919 train / 29,885 val / 838,395 test samples)
 - **Database**: SQLite with SQLAlchemy ORM (User accounts, hashed passwords, user-isolated prediction history)
 - **Security**: PBKDF2:SHA256 password hashing, RFC 7519 signed JWT session tokens, 403 Forbidden cross-user resource protection
 - **AI Explanation**: OpenAI API integration with graceful rule-based fallback
@@ -14,7 +14,7 @@ MindText is a full-stack AI/ML platform that classifies the sentiment of input t
 ```text
 MindText/
 ├── backend/
-│   ├── dataset/             # Hugging Face TweetEval dataset cache
+│   ├── dataset/             # Legacy dataset cache directory
 │   ├── instance/            # SQLite database storage (mindtext.db)
 │   ├── ml/                  # Training script (train.py) with 5-fold CV & evaluation
 │   ├── models/              # Serialized pipeline (sentiment_pipeline.joblib, model_metadata.json)
@@ -55,7 +55,7 @@ MindText/
 - `DELETE /api/history/<id>`: Delete specific prediction record (enforces ownership with `403 Forbidden` if unauthorized).
 - `DELETE /api/history`: Clear all predictions belonging to current authenticated user.
 - `GET /api/analytics`: Aggregate KPI metrics, sentiment distribution, and confidence buckets for current user.
-- `GET /api/model-info`: Retrieve TweetEval held-out test split (12,284 tweets) benchmark metrics, 3x3 confusion matrix, and One-vs-Rest TP/TN/FP/FN values.
+- `GET /api/model-info`: Retrieve held-out test split (838,395 samples) benchmark metrics, 3x3 confusion matrix, and One-vs-Rest TP/TN/FP/FN values.
 - `GET /api/health`: System health status (model loaded, DB connected, OpenAI mode).
 
 ## Quick Start Guide
