@@ -14,7 +14,7 @@ import type {
 
 // Configure base API URL: uses Vite environment variable VITE_API_URL (or legacy VITE_API_BASE_URL),
 // defaulting to the deployed Render backend URL.
-const DEFAULT_BACKEND_URL = 'https://mindtext.onrender.com';
+const DEFAULT_BACKEND_URL = '';
 const RAW_API_URL = (
   import.meta.env.VITE_API_URL ||
   import.meta.env.VITE_API_BASE_URL ||
