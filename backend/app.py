@@ -337,14 +337,18 @@ def create_app(test_config=None):
             # Attach calculated data to response
             data["one_vs_rest"] = one_vs_rest
             data["actual_vs_predicted"] = actual_vs_predicted
-            data["dataset_split_info"] = {
-                "dataset": "TweetEval (subset: sentiment)",
-                "source": "Hugging Face (cardiffnlp/tweet_eval)",
-                "train_samples": 45615,
-                "validation_samples": 2000,
-                "test_samples": total_samples,
-                "classes": class_names
-            }
+            if "dataset_split_info" not in data:
+                data["dataset_split_info"] = {
+                    "dataset": data.get("dataset", "TweetEval (subset: sentiment)"),
+                    "source": "Hugging Face",
+                    "train_samples": 45615,
+                    "validation_samples": 2000,
+                    "test_samples": total_samples,
+                    "classes": class_names
+                }
+            else:
+                data["dataset_split_info"]["test_samples"] = total_samples
+                data["dataset_split_info"]["classes"] = class_names
 
             return jsonify({"success": True, "data": data}), 200
         except Exception as e:

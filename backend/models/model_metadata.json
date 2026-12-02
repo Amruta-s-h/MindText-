@@ -1,6 +1,6 @@
 {
   "model_name": "TF-IDF + Logistic Regression Sentiment Classifier",
-  "dataset": "TweetEval Sentiment (Hugging Face)",
+  "dataset": "Tweets-Sentiment-Analysis (bdstar / Hugging Face)",
   "label_mapping": {
     "0": "Negative",
     "1": "Neutral",
@@ -12,88 +12,107 @@
     "Positive"
   ],
   "random_seed": 42,
+  "preprocessing": {
+    "cleaner": "services.text_cleaner.clean_text",
+    "html_unescape": true,
+    "strip_urls": true,
+    "strip_mentions": true,
+    "strip_hashtag_symbol": true,
+    "normalize_repeated_chars": true
+  },
   "hyperparameters": {
     "best_c": 5.0,
-    "max_features": 15000,
+    "max_features": 100000,
     "ngram_range": [
       1,
-      2
+      3
     ],
-    "solver": "lbfgs",
+    "min_df": 5,
+    "sublinear_tf": true,
+    "token_pattern": "(?u)\\b\\w+\\b|[!?]+|[:;][-']?[)D(Pp/]+",
+    "class_weight": null,
+    "solver": "saga",
     "max_iter": 1000
   },
   "tuning_history": [
     {
-      "C": 0.2,
-      "val_accuracy": 0.6565,
-      "val_macro_f1": 0.5640450568624983
-    },
-    {
       "C": 0.5,
-      "val_accuracy": 0.6715,
-      "val_macro_f1": 0.6145631414036021
+      "val_accuracy": 0.8219508114438682,
+      "val_macro_f1": 0.8148402222178527
     },
     {
       "C": 1.0,
-      "val_accuracy": 0.679,
-      "val_macro_f1": 0.6356698474238093
+      "val_accuracy": 0.8262004350008365,
+      "val_macro_f1": 0.819140979014843
     },
     {
       "C": 2.0,
-      "val_accuracy": 0.6805,
-      "val_macro_f1": 0.6469928757378426
+      "val_accuracy": 0.8295131336791032,
+      "val_macro_f1": 0.8224067321006152
     },
     {
       "C": 5.0,
-      "val_accuracy": 0.6785,
-      "val_macro_f1": 0.648318027951008
+      "val_accuracy": 0.8303162121465618,
+      "val_macro_f1": 0.8230759556900663
     }
   ],
   "test_metrics": {
-    "accuracy": 0.578394659719961,
-    "macro_precision": 0.5676140878104711,
-    "macro_recall": 0.5701797474746298,
-    "macro_f1": 0.5634057535800018,
-    "weighted_f1": 0.5764925052154375,
+    "accuracy": 0.6721449913227059,
+    "macro_precision": 0.6836427822499118,
+    "macro_recall": 0.6625390654361416,
+    "macro_f1": 0.6623708466140709,
+    "weighted_f1": 0.6701289925373354,
     "confusion_matrix": [
       [
-        1840,
-        1713,
-        419
+        126213,
+        54629,
+        11778
       ],
       [
-        1022,
-        3838,
-        1077
+        50540,
+        276476,
+        26544
       ],
       [
-        157,
-        791,
-        1427
+        34570,
+        96811,
+        160834
       ]
     ],
     "per_class": {
       "Negative": {
-        "precision": 0.60947333554157,
-        "recall": 0.46324269889224573,
-        "f1_score": 0.5263910742383064,
-        "support": 3972
+        "precision": 0.5972516006303147,
+        "recall": 0.6552434845810404,
+        "f1_score": 0.6249049989726273,
+        "support": 192620
       },
       "Neutral": {
-        "precision": 0.6051718700725324,
-        "recall": 0.6464544382684858,
-        "f1_score": 0.625132339767082,
-        "support": 5937
+        "precision": 0.6460987670477384,
+        "recall": 0.7819775992759362,
+        "f1_score": 0.7075738730300098,
+        "support": 353560
       },
       "Positive": {
-        "precision": 0.488197057817311,
-        "recall": 0.6008421052631578,
-        "f1_score": 0.5386938467346168,
-        "support": 2375
+        "precision": 0.8075779790716825,
+        "recall": 0.5503961124514484,
+        "f1_score": 0.6546336678395754,
+        "support": 292215
       }
     }
   },
-  "saved_at": "2026-11-23T15:33:25.986244+00:00",
+  "dataset_split_info": {
+    "dataset": "Tweets-Sentiment-Analysis (processed, leak-free)",
+    "source": "Hugging Face (bdstar/Tweets-Sentiment-Analysis)",
+    "train_samples": 1518919,
+    "validation_samples": 29885,
+    "test_samples": 838395,
+    "classes": [
+      "Negative",
+      "Neutral",
+      "Positive"
+    ]
+  },
+  "saved_at": "2026-12-02T15:18:04.394002+00:00",
   "artifacts": {
     "pipeline": "sentiment_pipeline.joblib",
     "vectorizer": "tfidf_vectorizer.joblib",

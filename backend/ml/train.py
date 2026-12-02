@@ -1,6 +1,7 @@
 """
 MindText - Machine Learning Training Pipeline
-Dataset: TweetEval (Sentiment subset) from Hugging Face
+Dataset: bdstar/Tweets-Sentiment-Analysis (Hugging Face)
+         Processed splits in datasets/processed/{train,validation,test}.csv
 Model: TF-IDF Vectorization + Logistic Regression Classifier
 """
 
@@ -8,10 +9,11 @@ import os
 import sys
 import json
 import time
+import shutil
 from datetime import datetime, timezone
 import numpy as np
+import pandas as pd
 import joblib
-from datasets import load_dataset
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import Pipeline
@@ -27,95 +29,113 @@ from sklearn.metrics import (
 # Add parent directory to path to import text_cleaner
 CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
 BACKEND_DIR = os.path.dirname(CURRENT_DIR)
+PROJECT_DIR = os.path.dirname(BACKEND_DIR)
 if BACKEND_DIR not in sys.path:
     sys.path.insert(0, BACKEND_DIR)
 
 from services.text_cleaner import clean_text
 
-# Label Mapping for TweetEval Sentiment
+# Label Mapping preserved across entire MindText platform (3 classes)
 LABEL_MAPPING = {
     0: "Negative",
     1: "Neutral",
     2: "Positive"
 }
+STRING_TO_ID = {
+    "negative": 0,
+    "neutral": 1,
+    "positive": 2
+}
 CLASS_NAMES = [LABEL_MAPPING[i] for i in sorted(LABEL_MAPPING.keys())]
 
 # Directories
-DATASET_DIR = os.path.join(BACKEND_DIR, "dataset")
+PROCESSED_DATASET_DIR = os.path.join(PROJECT_DIR, "datasets", "processed")
 MODELS_DIR = os.path.join(BACKEND_DIR, "models")
-os.makedirs(DATASET_DIR, exist_ok=True)
+BACKUP_DIR = os.path.join(MODELS_DIR, "backup_tweeteval")
+os.makedirs(PROCESSED_DATASET_DIR, exist_ok=True)
 os.makedirs(MODELS_DIR, exist_ok=True)
 
 # Random Seed for Reproducibility
 RANDOM_SEED = 42
 
-def load_tweeteval_dataset():
-    """
-    Downloads and caches the official TweetEval sentiment dataset splits.
-    Tries primary identifier 'tweet_eval' then fallback 'cardiffnlp/tweet_eval'.
-    """
-    print("[1/6] Loading TweetEval Sentiment dataset from Hugging Face...")
-    try:
-        dataset = load_dataset("tweet_eval", "sentiment")
-    except Exception as e:
-        print(f"  * Primary identifier failed ({e}), trying 'cardiffnlp/tweet_eval'...")
-        dataset = load_dataset("cardiffnlp/tweet_eval", "sentiment")
+# Tuned TF-IDF configuration (validated on validation.csv)
+TFIDF_CONFIG = {
+    "ngram_range": (1, 3),
+    "max_features": 100000,
+    "sublinear_tf": True,
+    "min_df": 5,
+    "strip_accents": "unicode",
+    "token_pattern": r"(?u)\b\w+\b|[!?]+|[:;][-']?[)D(Pp/]+"
+}
 
-    print(f"  * Splits found: {list(dataset.keys())}")
-    print(f"  * Train samples: {len(dataset['train'])}")
-    print(f"  * Validation samples: {len(dataset['validation'])}")
-    print(f"  * Test samples: {len(dataset['test'])}")
-    
-    return dataset
 
-def preprocess_splits(dataset):
+def load_processed_splits():
     """
-    Cleans text across train, validation, and test splits without data leakage.
+    Loads the leak-free processed CSV splits from datasets/processed/.
+    Runs prepare_hf_dataset.py automatically if CSVs do not yet exist.
+    """
+    print("[1/6] Loading processed Hugging Face dataset splits...")
+    train_path = os.path.join(PROCESSED_DATASET_DIR, "train.csv")
+    val_path = os.path.join(PROCESSED_DATASET_DIR, "validation.csv")
+    test_path = os.path.join(PROCESSED_DATASET_DIR, "test.csv")
+
+    if not (os.path.exists(train_path) and os.path.exists(val_path) and os.path.exists(test_path)):
+        from ml.prepare_hf_dataset import main as prepare_main
+        prepare_main()
+
+    train_df = pd.read_csv(train_path)
+    val_df = pd.read_csv(val_path)
+    test_df = pd.read_csv(test_path)
+
+    print(f"  * Train samples:      {len(train_df):,}")
+    print(f"  * Validation samples: {len(val_df):,}")
+    print(f"  * Test samples:       {len(test_df):,}")
+
+    return train_df, val_df, test_df
+
+
+def preprocess_splits(train_df, val_df, test_df):
+    """
+    Cleans text across train, validation, and test splits consistently without data leakage.
     """
     print("[2/6] Preprocessing text data across splits...")
     start_time = time.time()
 
-    def process_split(split_name):
-        raw_texts = dataset[split_name]["text"]
-        labels = dataset[split_name]["label"]
-        cleaned_texts = [clean_text(t) for t in raw_texts]
-        return cleaned_texts, np.array(labels)
+    def process_df(df):
+        cleaned_texts = [clean_text(t) for t in df["text"].astype(str)]
+        labels = df["label"].astype(str).str.strip().str.lower().map(STRING_TO_ID).to_numpy()
+        return cleaned_texts, labels
 
-    X_train, y_train = process_split("train")
-    X_val, y_val = process_split("validation")
-    X_test, y_test = process_split("test")
+    X_train, y_train = process_df(train_df)
+    X_val, y_val = process_df(val_df)
+    X_test, y_test = process_df(test_df)
 
     print(f"  * Preprocessing finished in {time.time() - start_time:.2f}s")
-    print(f"  * Class distribution in training set:")
+    print("  * Class distribution in training set:")
     for label_idx, label_name in LABEL_MAPPING.items():
-        count = np.sum(y_train == label_idx)
+        count = int(np.sum(y_train == label_idx))
         pct = (count / len(y_train)) * 100
-        print(f"    - [{label_idx}] {label_name:8s}: {count:5d} ({pct:.1f}%)")
+        print(f"    - [{label_idx}] {label_name:8s}: {count:7d} ({pct:.1f}%)")
 
     return X_train, y_train, X_val, y_val, X_test, y_test
 
+
 def tune_and_train_model(X_train, y_train, X_val, y_val):
     """
-    Uses the validation split for hyperparameter selection (tuning regularization C),
-    then trains the optimal Logistic Regression model on the training set.
+    Fits TF-IDF strictly on training data, tunes Logistic Regression regularization C
+    on the validation split, and trains the final Logistic Regression classifier.
     """
     print("[3/6] Setting up TF-IDF Vectorizer and tuning Logistic Regression...")
 
-    # Configure TF-IDF with unigrams + bigrams and sublinear term frequency
-    vectorizer = TfidfVectorizer(
-        ngram_range=(1, 2),
-        max_features=15000,
-        sublinear_tf=True,
-        min_df=2,
-        strip_accents="unicode"
-    )
+    vectorizer = TfidfVectorizer(**TFIDF_CONFIG)
 
     print("  * Fitting TF-IDF Vectorizer on training split only (preventing data leakage)...")
+    t_vec = time.time()
     X_train_vec = vectorizer.fit_transform(X_train)
     X_val_vec = vectorizer.transform(X_val)
+    print(f"  * TF-IDF vocab size: {len(vectorizer.vocabulary_):,} (fit in {time.time() - t_vec:.1f}s)")
 
-    # Candidate C values for tuning
-    candidate_c_values = [0.2, 0.5, 1.0, 2.0, 5.0]
+    candidate_c_values = [0.5, 1.0, 2.0, 5.0]
     best_c = 1.0
     best_val_macro_f1 = -1.0
     tuning_results = []
@@ -124,8 +144,9 @@ def tune_and_train_model(X_train, y_train, X_val, y_val):
     for c_val in candidate_c_values:
         clf = LogisticRegression(
             C=c_val,
-            max_iter=1000,
-            solver="lbfgs",
+            max_iter=500,
+            tol=1e-3,
+            solver="saga",
             random_state=RANDOM_SEED
         )
         clf.fit(X_train_vec, y_train)
@@ -134,7 +155,11 @@ def tune_and_train_model(X_train, y_train, X_val, y_val):
         val_macro_f1 = f1_score(y_val, val_preds, average="macro")
 
         print(f"    - C={c_val:4.1f} | Val Accuracy: {val_acc:.4f} | Val Macro F1: {val_macro_f1:.4f}")
-        tuning_results.append({"C": c_val, "val_accuracy": val_acc, "val_macro_f1": val_macro_f1})
+        tuning_results.append({
+            "C": float(c_val),
+            "val_accuracy": float(val_acc),
+            "val_macro_f1": float(val_macro_f1)
+        })
 
         if val_macro_f1 > best_val_macro_f1:
             best_val_macro_f1 = val_macro_f1
@@ -142,17 +167,17 @@ def tune_and_train_model(X_train, y_train, X_val, y_val):
 
     print(f"  * Best hyperparameter selected: C={best_c} (Validation Macro F1: {best_val_macro_f1:.4f})")
 
-    # Retrain final classifier with selected best C
+    # Retrain final classifier with tight tolerance and full max_iter
     print(f"[4/6] Training final Logistic Regression classifier with C={best_c}...")
     final_classifier = LogisticRegression(
         C=best_c,
         max_iter=1000,
-        solver="lbfgs",
+        tol=1e-4,
+        solver="saga",
         random_state=RANDOM_SEED
     )
     final_classifier.fit(X_train_vec, y_train)
 
-    # Construct the full scikit-learn Pipeline
     pipeline = Pipeline([
         ("tfidf", vectorizer),
         ("classifier", final_classifier)
@@ -160,24 +185,21 @@ def tune_and_train_model(X_train, y_train, X_val, y_val):
 
     return pipeline, vectorizer, final_classifier, best_c, tuning_results
 
-def evaluate_on_test_set(pipeline, X_test, y_test):
+
+def evaluate_on_test_set(pipeline, X_test, y_test, split_title="HUGGING FACE TEST SPLIT"):
     """
-    Evaluates the final pipeline on the unseen TweetEval test split.
+    Evaluates a pipeline on an unseen test split and returns structured metrics.
     """
-    print("[5/6] Evaluating final pipeline on unseen TweetEval Test split...")
+    print(f"[5/6] Evaluating pipeline on {split_title} ({len(y_test):,} samples)...")
     test_preds = pipeline.predict(X_test)
 
-    # Calculate overall metrics
     test_accuracy = accuracy_score(y_test, test_preds)
     test_macro_prec = precision_score(y_test, test_preds, average="macro")
     test_macro_rec = recall_score(y_test, test_preds, average="macro")
     test_macro_f1 = f1_score(y_test, test_preds, average="macro")
     test_weighted_f1 = f1_score(y_test, test_preds, average="weighted")
-
-    # Confusion matrix
     conf_matrix = confusion_matrix(y_test, test_preds)
 
-    # Detailed classification report
     report_dict = classification_report(
         y_test,
         test_preds,
@@ -192,7 +214,7 @@ def evaluate_on_test_set(pipeline, X_test, y_test):
     )
 
     print("\n" + "=" * 65)
-    print("           TWEETEVAL SENTIMENT - TEST SPLIT EVALUATION           ")
+    print(f"  {split_title:^61s}  ")
     print("=" * 65)
     print(report_text)
     print("-" * 65)
@@ -208,7 +230,7 @@ def evaluate_on_test_set(pipeline, X_test, y_test):
         print(f" Actual {CLASS_NAMES[idx]:4s}:  {row[0]:7d}   {row[1]:7d}   {row[2]:7d}")
     print("=" * 65 + "\n")
 
-    metrics = {
+    return {
         "accuracy": float(test_accuracy),
         "macro_precision": float(test_macro_prec),
         "macro_recall": float(test_macro_rec),
@@ -226,13 +248,29 @@ def evaluate_on_test_set(pipeline, X_test, y_test):
         }
     }
 
-    return metrics
 
-def save_artifacts(pipeline, vectorizer, classifier, best_c, tuning_results, metrics):
+def backup_existing_artifacts():
+    """Preserves original model files in backend/models/backup_tweeteval/ if not already backed up."""
+    os.makedirs(BACKUP_DIR, exist_ok=True)
+    for fname in [
+        "sentiment_pipeline.joblib",
+        "tfidf_vectorizer.joblib",
+        "sentiment_model.joblib",
+        "model_metadata.json",
+    ]:
+        src = os.path.join(MODELS_DIR, fname)
+        dst = os.path.join(BACKUP_DIR, fname)
+        if os.path.exists(src) and not os.path.exists(dst):
+            shutil.copy2(src, dst)
+            print(f"  * Backed up original {fname} -> {dst}")
+
+
+def save_artifacts(pipeline, vectorizer, classifier, best_c, tuning_results, metrics, train_count, val_count):
     """
     Saves trained pipeline, individual components, and metadata to backend/models/.
     """
     print("[6/6] Saving trained model artifacts to backend/models/...")
+    backup_existing_artifacts()
 
     pipeline_path = os.path.join(MODELS_DIR, "sentiment_pipeline.joblib")
     vectorizer_path = os.path.join(MODELS_DIR, "tfidf_vectorizer.joblib")
@@ -245,19 +283,39 @@ def save_artifacts(pipeline, vectorizer, classifier, best_c, tuning_results, met
 
     metadata = {
         "model_name": "TF-IDF + Logistic Regression Sentiment Classifier",
-        "dataset": "TweetEval Sentiment (Hugging Face)",
+        "dataset": "Tweets-Sentiment-Analysis (bdstar / Hugging Face)",
         "label_mapping": LABEL_MAPPING,
         "class_names": CLASS_NAMES,
         "random_seed": RANDOM_SEED,
+        "preprocessing": {
+            "cleaner": "services.text_cleaner.clean_text",
+            "html_unescape": True,
+            "strip_urls": True,
+            "strip_mentions": True,
+            "strip_hashtag_symbol": True,
+            "normalize_repeated_chars": True,
+        },
         "hyperparameters": {
             "best_c": best_c,
-            "max_features": 15000,
-            "ngram_range": [1, 2],
-            "solver": "lbfgs",
+            "max_features": TFIDF_CONFIG["max_features"],
+            "ngram_range": list(TFIDF_CONFIG["ngram_range"]),
+            "min_df": TFIDF_CONFIG["min_df"],
+            "sublinear_tf": TFIDF_CONFIG["sublinear_tf"],
+            "token_pattern": TFIDF_CONFIG["token_pattern"],
+            "class_weight": None,
+            "solver": "saga",
             "max_iter": 1000
         },
         "tuning_history": tuning_results,
         "test_metrics": metrics,
+        "dataset_split_info": {
+            "dataset": "Tweets-Sentiment-Analysis (processed, leak-free)",
+            "source": "Hugging Face (bdstar/Tweets-Sentiment-Analysis)",
+            "train_samples": int(train_count),
+            "validation_samples": int(val_count),
+            "test_samples": int(sum(sum(r) for r in metrics["confusion_matrix"])),
+            "classes": CLASS_NAMES,
+        },
         "saved_at": datetime.now(timezone.utc).isoformat(),
         "artifacts": {
             "pipeline": "sentiment_pipeline.joblib",
@@ -274,13 +332,14 @@ def save_artifacts(pipeline, vectorizer, classifier, best_c, tuning_results, met
     print(f"  ✓ Classifier saved to: {model_path}")
     print(f"  ✓ Metadata & Evaluation saved to: {metadata_path}")
 
-    # Test an inference sanity check with the saved pipeline
     print("\n[Sanity Check] Verifying loaded pipeline with sample sentences:")
     loaded_pipe = joblib.load(pipeline_path)
     sample_tests = [
         "I absolutely love this new update! Everything works smoothly and looks gorgeous.",
         "The flight was delayed by 4 hours and the customer support was completely unhelpful.",
-        "The package arrived today as scheduled according to the tracking number."
+        "The package arrived today as scheduled according to the tracking number.",
+        "smh lol this app is trash :(",
+        "I do not hate it, it is actually not bad at all.",
     ]
     for sample in sample_tests:
         cleaned = clean_text(sample)
@@ -293,14 +352,25 @@ def save_artifacts(pipeline, vectorizer, classifier, best_c, tuning_results, met
 
     print("Pipeline training, evaluation, and serialization completed successfully!")
 
+
 def main():
-    dataset = load_tweeteval_dataset()
-    X_train, y_train, X_val, y_val, X_test, y_test = preprocess_splits(dataset)
+    train_df, val_df, test_df = load_processed_splits()
+    X_train, y_train, X_val, y_val, X_test, y_test = preprocess_splits(train_df, val_df, test_df)
     pipeline, vectorizer, classifier, best_c, tuning_results = tune_and_train_model(
         X_train, y_train, X_val, y_val
     )
     metrics = evaluate_on_test_set(pipeline, X_test, y_test)
-    save_artifacts(pipeline, vectorizer, classifier, best_c, tuning_results, metrics)
+    save_artifacts(
+        pipeline,
+        vectorizer,
+        classifier,
+        best_c,
+        tuning_results,
+        metrics,
+        train_count=len(X_train),
+        val_count=len(X_val),
+    )
+
 
 if __name__ == "__main__":
     main()

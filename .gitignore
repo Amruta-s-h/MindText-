@@ -10,3 +10,5 @@ dist/
 build/
 .vscode/
 backend/dataset/sentiment140/
+datasets/raw/
+datasets/processed/
